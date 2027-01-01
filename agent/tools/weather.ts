@@ -46,9 +46,7 @@ async function geocode(location: string) {
     throw new Error("Geocoding failed");
   }
 
-  const data = (await response.json()) as {
-    results?: Array<{ name: string; latitude: number; longitude: number }>;
-  };
+  const data = await response.json() as { results?: Array<{ name: string; latitude: number; longitude: number }> };
   const result = data.results?.[0];
   if (!result) {
     throw new Error(`Could not find location: ${location}`);
@@ -90,10 +88,7 @@ export default defineTool({
     const url = new URL("https://api.open-meteo.com/v1/forecast");
     url.searchParams.set("latitude", String(place.latitude));
     url.searchParams.set("longitude", String(place.longitude));
-    url.searchParams.set(
-      "current",
-      "temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code",
-    );
+    url.searchParams.set("current", "temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code");
     url.searchParams.set("daily", "weather_code,temperature_2m_max,temperature_2m_min");
     url.searchParams.set("timezone", "auto");
     url.searchParams.set("forecast_days", "5");
@@ -103,7 +98,7 @@ export default defineTool({
       throw new Error("Weather lookup failed");
     }
 
-    const data = (await response.json()) as OpenMeteoResponse;
+    const data = await response.json() as OpenMeteoResponse;
     const currentCode = data.current?.weather_code;
     const currentCondition = conditionFromCode(currentCode);
     const label = place.name;
