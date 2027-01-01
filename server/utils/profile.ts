@@ -18,7 +18,8 @@ function rowToProfile(row: typeof schema.userProfiles.$inferSelect): UserProfile
 }
 
 export async function getProfileForUser(userId: string): Promise<UserProfile | undefined> {
-  const [row] = await db.select()
+  const [row] = await db
+    .select()
     .from(schema.userProfiles)
     .where(eq(schema.userProfiles.userId, userId))
     .limit(1);
@@ -46,10 +47,11 @@ export async function getOrCreateProfileForUser(userId: string): Promise<UserPro
 }
 
 export async function getProfileWithUser(userId: string): Promise<UserProfileWithUser | undefined> {
-  const [row] = await db.select({
-    profile: schema.userProfiles,
-    user: schema.user,
-  })
+  const [row] = await db
+    .select({
+      profile: schema.userProfiles,
+      user: schema.user,
+    })
     .from(schema.user)
     .leftJoin(schema.userProfiles, eq(schema.userProfiles.userId, schema.user.id))
     .where(eq(schema.user.id, userId))
@@ -59,9 +61,7 @@ export async function getProfileWithUser(userId: string): Promise<UserProfileWit
     return undefined;
   }
 
-  const profile = row.profile
-    ? rowToProfile(row.profile)
-    : await getOrCreateProfileForUser(userId);
+  const profile = row.profile ? rowToProfile(row.profile) : await getOrCreateProfileForUser(userId);
 
   const phoneLink = await getPhoneLinkForAppUser(userId);
 
@@ -77,25 +77,31 @@ export async function updateProfileForUser(userId: string, patch: UserProfilePat
   await getOrCreateProfileForUser(userId);
 
   if (patch.name !== undefined) {
-    await db.update(schema.user)
-      .set({ name: patch.name.trim() })
-      .where(eq(schema.user.id, userId));
+    await db.update(schema.user).set({ name: patch.name.trim() }).where(eq(schema.user.id, userId));
   }
 
-  await db.update(schema.userProfiles)
-    .set({
-      ...(patch.timezone !== undefined ? { timezone: patch.timezone } : {}),
-      ...(patch.locale !== undefined ? { locale: patch.locale } : {}),
-      ...(patch.bio !== undefined ? { bio: patch.bio } : {}),
-    })
-    .where(eq(schema.userProfiles.userId, userId));
+  const profileUpdates: Partial<typeof schema.userProfiles.$inferInsert> = {};
+  if (patch.timezone !== undefined) {
+    profileUpdates.timezone = patch.timezone;
+  }
+  if (patch.locale !== undefined) {
+    profileUpdates.locale = patch.locale;
+  }
+  if (patch.bio !== undefined) {
+    profileUpdates.bio = patch.bio;
+  }
+  if (Object.keys(profileUpdates).length > 0) {
+    await db
+      .update(schema.userProfiles)
+      .set(profileUpdates)
+      .where(eq(schema.userProfiles.userId, userId));
+  }
 
   if (patch.phoneNumber !== undefined) {
     const phone = patch.phoneNumber?.trim() ?? "";
     if (phone) {
       await upsertPhoneLinkForAppUser(userId, phone);
-    }
-    else {
+    } else {
       await deletePhoneLinkForAppUser(userId);
     }
   }

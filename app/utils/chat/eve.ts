@@ -20,7 +20,7 @@ export function isEveUiToolPart(part: UIPart): part is EveUiToolPart {
 
 /** The interaction carried by a `data-eve-interaction` part. */
 export function getInteraction(part: UIPart): Interaction | undefined {
-  return part.type === EVE_INTERACTION_PART ? part.data as Interaction : undefined;
+  return part.type === EVE_INTERACTION_PART ? (part.data as Interaction) : undefined;
 }
 
 function toUIToolPart(part: EveToolPart): EveUiToolPart {
@@ -44,11 +44,21 @@ function toUIToolPart(part: EveToolPart): EveUiToolPart {
       // `output` is absent when eve withheld it or kept it out of the stream line.
       return { ...base, state: "output-available", input, output: part.output ?? null };
     case "failed":
-      return { ...base, state: "output-error", input, errorText: part.error?.message ?? "Tool failed" };
+      return {
+        ...base,
+        state: "output-error",
+        input,
+        errorText: part.error?.message ?? "Tool failed",
+      };
     case "rejected":
       return { ...base, state: "output-error", input, errorText: part.error?.message ?? "Denied" };
     case "cancelled":
-      return { ...base, state: "output-error", input, errorText: part.error?.message ?? "Cancelled" };
+      return {
+        ...base,
+        state: "output-error",
+        input,
+        errorText: part.error?.message ?? "Cancelled",
+      };
     default:
       // Waiting on a person: not running, so it must not shimmer. A call
       // blocked on a sign-in has no interaction of its own — the sign-in is a
@@ -65,13 +75,26 @@ function toUIToolPart(part: EveToolPart): EveUiToolPart {
   }
 }
 
-function toUIPart(part: EveMessagePart): UIPart {
+function toUIPart(part: Exclude<EveMessagePart, { type: "data" }>): UIPart {
   switch (part.type) {
     case "text":
-    case "reasoning":
-      return { type: part.type, text: part.text, ...(part.state ? { state: part.state } : {}) };
+    case "reasoning": {
+      const uiPart: { type: "text" | "reasoning"; text: string; state?: "streaming" | "done" } = {
+        type: part.type,
+        text: part.text,
+      };
+      if (part.state) {
+        uiPart.state = part.state;
+      }
+      return uiPart;
+    }
     case "file":
-      return { type: "file", mediaType: part.mediaType, filename: part.filename, url: part.url ?? "" };
+      return {
+        type: "file",
+        mediaType: part.mediaType,
+        filename: part.filename,
+        url: part.url ?? "",
+      };
     case "interaction":
       return { type: EVE_INTERACTION_PART, id: part.interactionId, data: part };
     case "tool":
@@ -88,6 +111,8 @@ function toUIParts(parts: readonly EveMessagePart[]): UIPart[] {
   let lastTextStep: number | undefined;
 
   for (const part of parts) {
+    // Custom app-defined data parts are not rendered in the chat transcript.
+    if (part.type === "data") continue;
     // A tool that sets `label: false` asks to be left out of activity.
     if (part.type === "tool" && part.hidden) continue;
     // Reasoning arrives empty unless the model is asked to summarize it.
@@ -98,13 +123,15 @@ function toUIParts(parts: readonly EveMessagePart[]): UIPart[] {
       // Text from a later model step is a new paragraph; text split within one
       // step is the same sentence continuing.
       const separator = part.stepIndex !== lastTextStep ? "\n\n" : "";
-      result[result.length - 1] = {
+      const merged: { type: "text"; text: string; state?: "streaming" | "done" } = {
         type: "text",
         text: `${previous.text}${separator}${part.text}`,
-        ...(part.state ? { state: part.state } : {}),
       };
-    }
-    else {
+      if (part.state) {
+        merged.state = part.state;
+      }
+      result[result.length - 1] = merged;
+    } else {
       result.push(toUIPart(part));
     }
 
@@ -119,16 +146,18 @@ function toUIParts(parts: readonly EveMessagePart[]): UIPart[] {
  * components and the tool renderers are typed against.
  */
 export function toUIMessages(messages: readonly EveMessage[]): UIMessage[] {
-  return messages
-    // eve opens an empty assistant message as soon as the model starts. The
-    // chat already shows its own indicator until the first part arrives.
-    .filter(message => message.role === "user" || message.parts.length > 0)
-    .map(message => ({
-      id: message.id,
-      role: message.role,
-      metadata: message.metadata,
-      parts: toUIParts(message.parts),
-    }));
+  return (
+    messages
+      // eve opens an empty assistant message as soon as the model starts. The
+      // chat already shows its own indicator until the first part arrives.
+      .filter((message) => message.role === "user" || message.parts.length > 0)
+      .map((message) => ({
+        id: message.id,
+        role: message.role,
+        metadata: message.metadata,
+        parts: toUIParts(message.parts),
+      }))
+  );
 }
 
 export function hasVisibleParts(parts: UIMessage["parts"]): boolean {

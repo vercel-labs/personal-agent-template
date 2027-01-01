@@ -82,6 +82,9 @@ export default defineNuxtConfig({
     db: {
       dialect: "postgresql",
       driver: "postgres-js",
+      applyMigrationsDuringBuild:
+        Boolean(process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRESQL_URL) &&
+        process.env.NUXT_HUB_APPLY_MIGRATIONS !== "false",
     },
   },
   runtimeConfig: {

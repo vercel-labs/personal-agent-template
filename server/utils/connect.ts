@@ -16,21 +16,23 @@ function userSubject(userId: string): ConnectTokenSubject {
   return { type: "user", id: userId, issuer: CONNECT_USER_ISSUER };
 }
 
-function tokenParams(
-  def: ConnectorDef,
-  subject: ConnectTokenSubject,
-  installationId?: string,
-) {
-  return {
-    subject,
-    ...(def.scopes.length ? { scopes: def.scopes } : {}),
-    ...(installationId ? { installationId } : {}),
-  };
+function tokenParams(def: ConnectorDef, subject: ConnectTokenSubject, installationId?: string) {
+  const params: {
+    subject: ConnectTokenSubject;
+    scopes?: string[];
+    installationId?: string;
+  } = { subject };
+  if (def.scopes.length) {
+    params.scopes = def.scopes;
+  }
+  if (installationId) {
+    params.installationId = installationId;
+  }
+  return params;
 }
 
 function isMissingGrantError(error: unknown) {
-  return error instanceof UserAuthorizationRequiredError
-    || error instanceof NoValidTokenError;
+  return error instanceof UserAuthorizationRequiredError || error instanceof NoValidTokenError;
 }
 
 function connectCreateCommand(def: ConnectorDef) {
@@ -68,10 +70,10 @@ function mapConnectError(error: unknown, def: ConnectorDef): ConnectorStatus {
     const message = error.message.toLowerCase();
 
     if (
-      code === "connector_not_found"
-      || code === "client_not_found"
-      || message.includes("connector not found")
-      || message.includes("no connector found")
+      code === "connector_not_found" ||
+      code === "client_not_found" ||
+      message.includes("connector not found") ||
+      message.includes("no connector found")
     ) {
       return {
         state: "setup_required",
@@ -81,10 +83,10 @@ function mapConnectError(error: unknown, def: ConnectorDef): ConnectorStatus {
     }
 
     if (
-      code === "client_not_linked_to_project"
-      || code === "client_not_enabled_for_environment"
-      || message.includes("not linked")
-      || message.includes("not enabled for environment")
+      code === "client_not_linked_to_project" ||
+      code === "client_not_enabled_for_environment" ||
+      message.includes("not linked") ||
+      message.includes("not enabled for environment")
     ) {
       return {
         state: "setup_required",
@@ -103,15 +105,8 @@ function mapConnectError(error: unknown, def: ConnectorDef): ConnectorStatus {
   return { state: "error", message: "Unknown Connect error" };
 }
 
-function userTokenResponse(
-  def: ConnectorDef,
-  userId: string,
-  installationId?: string,
-) {
-  return getTokenResponse(
-    def.connector,
-    tokenParams(def, userSubject(userId), installationId),
-  );
+function userTokenResponse(def: ConnectorDef, userId: string, installationId?: string) {
+  return getTokenResponse(def.connector, tokenParams(def, userSubject(userId), installationId));
 }
 
 export async function probeStatus(def: ConnectorDef, userId: string): Promise<ConnectorStatus> {
@@ -123,8 +118,7 @@ export async function probeStatus(def: ConnectorDef, userId: string): Promise<Co
       installationId: response.installationId,
       label: response.name,
     };
-  }
-  catch (error) {
+  } catch (error) {
     return mapConnectError(error, def);
   }
 }
@@ -138,16 +132,10 @@ export async function mintUserToken(
   return response.token;
 }
 
-export async function startConnectFlow(
-  def: ConnectorDef,
-  userId: string,
-  callbackUrl: string,
-) {
-  return startAuthorization(
-    def.connector,
-    tokenParams(def, userSubject(userId), undefined),
-    { callbackUrl },
-  );
+export async function startConnectFlow(def: ConnectorDef, userId: string, callbackUrl: string) {
+  return startAuthorization(def.connector, tokenParams(def, userSubject(userId), undefined), {
+    callbackUrl,
+  });
 }
 
 export function isValidEveResumeUrl(url: string, origin: string) {
@@ -168,8 +156,7 @@ export function isValidEveResumeUrl(url: string, origin: string) {
 
     // eve's `/eve/v1/connections/:name/callback/:attemptId/:token`.
     return /^\/eve\/v1\/connections\/[^/]+\/callback\/[^/]+\/[^/]+$/.test(parsed.pathname);
-  }
-  catch {
+  } catch {
     return false;
   }
 }
@@ -180,12 +167,14 @@ export async function revokeConnection(
   installationId?: string,
 ): Promise<void> {
   try {
-    await revokeToken(def.connector, {
+    const revokeParams: { subject: ConnectTokenSubject; installationId?: string } = {
       subject: userSubject(userId),
-      ...(installationId ? { installationId } : {}),
-    });
-  }
-  catch (error) {
+    };
+    if (installationId) {
+      revokeParams.installationId = installationId;
+    }
+    await revokeToken(def.connector, revokeParams);
+  } catch (error) {
     if (!isMissingGrantError(error)) {
       throw error;
     }

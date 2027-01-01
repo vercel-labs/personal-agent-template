@@ -1,3 +1,5 @@
+virtualStoreType: project
+
 packages:
   - "."
 
@@ -6,17 +8,30 @@ minimumReleaseAgeExclude:
   - "@vercel/connect"
   - "@github-tools/eve-extension"
   - "@github-tools/sdk"
-  - '@vercel/cli-config@0.3.8'
-  - '@vercel/oidc@4.0.8'
-  - '@comark/nuxt@0.9.1'
-  - '@comark/vue@0.9.1'
+  - ai
+  - "@ai-sdk/*"
+  - "@vercel/cli-config@0.3.8"
+  - "@vercel/oidc@4.0.8"
+  - "@comark/nuxt@0.9.1"
+  - "@comark/vue@0.9.1"
   - comark@0.9.1
+  - nitro@3.0.26123000
 
-# pnpm 10+ requires each build script to be allowed explicitly.
-allowBuilds:
-  "@parcel/watcher": true
-  better-sqlite3: true
-  esbuild: true
-  unrs-resolver: true
-  vue-demi: true
-  sharp: false
+permissions:
+  "@parcel/watcher":
+    build: true
+  better-sqlite3:
+    build: true
+  esbuild:
+    build: true
+  unrs-resolver:
+    build: true
+  vue-demi:
+    build: true
+  sharp:
+    build: false
+
+# Keep transitive schema validation and Vite on patched releases.
+overrides:
+  "zod@>=4.0.0 <4.6.6": "4.6.7"
+  "vite@>=8.0.0 <8.3.7": "8.3.8"
